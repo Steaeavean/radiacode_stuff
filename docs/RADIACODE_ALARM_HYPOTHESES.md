@@ -124,8 +124,48 @@ H15 (USB) подтверждён 2026-06-26: сырые регистры пор�
 
 ---
 
+---
+
+## Phase 0 write validation (W1–W13, 2026-06-27)
+
+Pre-gate for atomapp-ios writable-threshold UI. Script: `validate_alarm_writes.py`.
+Device: RC-101-005265, BLE UUID `62B635D0-CFAA-1B4C-204F-D1837DEF3F68`, fw 4.14. Library 0.5.0.
+
+### Results
+
+| ID | Check | Result | Notes |
+|----|-------|--------|-------|
+| **W1** | DR L1/L2 write round-trip | ✅ | `valid_flags=0x03`; read-back exact |
+| **W9** | Partial write (DR only): DS/CR/UNITS unchanged | ✅ | No clobber confirmed before restore |
+| **W2** | DS (accumulated dose) L1/L2 write round-trip | ✅ | `DS_LEV1_uR` / `DS_LEV2_uR` (0x8014/0x8015) — correct registers |
+| **W3** | CR (count-rate) L1/L2 write round-trip | ✅ | `CR_LEV1_cp10s` / `CR_LEV2_cp10s` |
+| **W4** | DS_UNITS Sv↔R toggle + low-byte decode | ✅ | Write 0/1; low byte; restore confirmed |
+| **W5** | CR_UNITS cps↔cpm toggle + low-byte decode | ✅ | Write 0/1; low byte; restore confirmed |
+| **W6** | SOUND_CTRL bit write via `WR_VIRT_SFR_BATCH` | ✅ | 0x05xx registers **accept batch writes** |
+| **W7** | VIBRO_CTRL bit write via `WR_VIRT_SFR_BATCH` | ✅ | Same; confirmed on 0x0530 |
+| **W8** | SOUND_ON / VIBRO_ON toggle via `WR_VIRT_SFR_BATCH` | ✅ | Both 0→1→0 round-trips exact |
+| **W10** | Power-cycle persistence | ✅ | Writes **survive power cycle** (persistent device storage) |
+| **W11** | L1 ≥ L2 ordering — firmware behavior | OBS | Firmware **clamps L1=L2** (uses L2 value for both when L1>L2 is written). iOS MUST enforce L1<L2 in UI. |
+| **W12** | Max uint32 write — firmware clamping | OBS | DR clamped to **100,000 µR/h** (= 1,000,000 nSv/h = 1 Sv/h). Use as iOS upper bound. |
+| **W13** | BLE ≡ USB write parity | ✅ | JSON diff: only `transport` field differs |
+
+**Phase 0 gate: CLOSED** — all required write checks W1–W10 passed on RC-101-005265 BLE + USB.
+
+### Key findings for atomapp-ios implementation
+
+1. **Write encoding confirmed:** `DS_LEV*_uR` (0x8014/0x8015) are the correct dose registers (not legacy 0x8002/0x8003).
+2. **Persistence:** Writes survive power cycle — write immediately on UI commit, no "pending" indicator needed.
+3. **L1 < L2 enforcement:** iOS must reject or warn when L1 ≥ L2 before sending; firmware clamps both to L2 value, not an error.
+4. **Max dose-rate:** 100,000 µR/h (1,000,000 nSv/h) — use as `kAMRC_ThresholdDoseRateMaximumNsvH`.
+5. **Batch writes for 0x05xx:** `WR_VIRT_SFR_BATCH` (0x082B) works for SOUND_CTRL/VIBRO_CTRL/SOUND_ON/VIBRO_ON — one batch call covers all registers.
+6. **Default state RC-101:** SOUND_ON=0, VIBRO_ON=0 — device alarms are globally silent/no-vibro out of box.
+7. **Count-rate alarm CTRL bits:** Not found in current SOUND_CTRL bitmap (0x031F = BUTTONS+CLICKS+DR_ALARM_1+DR_ALARM_2+DR_OUT_OF_SCALE+empirical). CR alarm sound/vibro bits unknown — out of v1 scope. v1 exposes master SOUND_ON/VIBRO_ON toggles only.
+
+---
+
 ## References
 
 - `atomapp-ios/docs/radiacode-ble-protocol.md` §11 (alarm limits, byte layout, fixture §11.5)
 - `atomapp-ios/.cursor/skills/atom-radiacode/SKILL.md` — Alarm-limits ground-truth fixture
 - `src/radiacode/radiacode.py` — `get_alarm_limits` / `set_alarm_limits`
+- `validate_alarm_writes.py` — Phase 0 write validation script (W1–W13)
