@@ -18,25 +18,34 @@ def decode_counts_v1(br: BytesBuffer) -> list[int]:
         u16 = br.unpack('<H')[0]
         cnt = (u16 >> 4) & 0x0FFF
         vlen = u16 & 0x0F
+
+        if cnt == 0:
+            raise Exception('zero-sized block in decode_RC_VS_SPECTRUM version=1')
+
         for _ in range(cnt):
             if vlen == 0:
                 v = 0
             elif vlen == 1:
                 v = br.unpack('<B')[0]
             elif vlen == 2:
-                v = last + br.unpack('<b')[0]
+                v = (last + br.unpack('<b')[0]) & 0xFFFFFFFF
             elif vlen == 3:
-                v = last + br.unpack('<h')[0]
+                v = (last + br.unpack('<h')[0]) & 0xFFFFFFFF
             elif vlen == 4:
                 a, b, c = br.unpack('<BBb')
-                v = last + ((c << 16) | (b << 8) | a)
+                diff = (c << 16) | (b << 8) | a
+                v = (last + diff) & 0xFFFFFFFF
             elif vlen == 5:
-                v = last + br.unpack('<i')[0]
+                v = br.unpack('<I')[0]
             else:
                 raise Exception(f'unspported vlen={vlen} in decode_RC_VS_SPECTRUM version=1', vlen)
 
             last = v
             ret.append(v)
+
+        if vlen == 4:
+            br.unpack('<B')[0]
+
     return ret
 
 
