@@ -244,8 +244,10 @@ uv run python h16_search_probe.py --matrix --window 60
 Read-only. `VS.SPECTRUM` — накопительный лайфтайм-спектр (нет чистого пика), поэтому
 берём **разностный** спектр: два чтения через `--window` секунд с поднесённым
 известным источником; пик `counts1−counts0` → энергия по `E=a0+a1·ch+a2·ch²`.
-Плюс независимая ре-декодировка v1 как cross-check `cdump` (offline уже совпала
-байт-в-байт на 24 спектрах soak):
+Плюс независимая ре-декодировка v1 (§10.4, Am6er / radiacode_stuff ≥0.5.1) как
+cross-check библиотеки (исторический H20: байт-в-байт с тогдашним cdump на 24
+спектрах soak; ветки vlen=4 padding / vlen=5 absolute / uint32 wrap тогда не
+упражнялись):
 
 ```zsh
 uv run python spectrum_probe.py --window 180 --source "Cs-137 (662 keV)"

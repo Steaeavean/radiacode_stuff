@@ -11,8 +11,9 @@ detector and look at the DIFFERENCE spectrum: the source's photopeak appears in
 Validation performed:
   * len(counts) == 1024 (proto §10.2) on both reads;
   * SpecFormatVersion (v0 raw / v1 RLE+delta) reported;
-  * INDEPENDENT local re-decode of the raw bytes (port of §10.3/§10.4) cross-checked
-    against cdump's decode_RC_VS_SPECTRUM — proves the byte format on fw4.14;
+  * INDEPENDENT local re-decode of the raw bytes (port of §10.3/§10.4, Am6er/
+    radiacode_stuff ≥0.5.1 semantics) cross-checked against the in-repo library
+    decode_RC_VS_SPECTRUM — proves the byte format on fw4.14;
   * difference spectrum: top peak channel -> energy, compared to --source line.
 
 Read-only & safe. Run:
@@ -35,7 +36,10 @@ from ble_soak import SoakLogger, adv_to_dict, cprint, scan_matches
 
 
 def _local_decode_spectrum(raw: bytes, fmt_version: int):
-    """Independent re-decode (proto §10.2/§10.3/§10.4) for cross-checking cdump.
+    """Independent re-decode (proto §10.2/§10.3/§10.4) for cross-checking the lib.
+
+    Semantics match Steaeavean/radiacode_stuff ≥0.5.1 (Am6er): uint32 wrap on
+    deltas, vlen==5 absolute u32, padding byte after each vlen==4 block.
 
     Returns (duration_s, a0, a1, a2, counts). Header is <Ifff (16 bytes)."""
     ts, a0, a1, a2 = struct.unpack_from('<Ifff', raw, 0)
@@ -44,32 +48,41 @@ def _local_decode_spectrum(raw: bytes, fmt_version: int):
     if fmt_version == 0:
         for i in range(0, len(body) - len(body) % 4, 4):
             counts.append(struct.unpack_from('<I', body, i)[0])
-    else:  # v1: RLE + delta
+    else:  # v1: RLE + delta / absolute
         pos, n, last = 0, len(body), 0
         while n - pos >= 2:
             u16 = struct.unpack_from('<H', body, pos)[0]
             pos += 2
             cnt = (u16 >> 4) & 0x0FFF
             vlen = u16 & 0x0F
+            if cnt == 0:
+                raise ValueError('zero-sized block in decode_RC_VS_SPECTRUM version=1')
             for _ in range(cnt):
                 if vlen == 0:
                     v = 0
                 elif vlen == 1:
                     v = body[pos]; pos += 1
                 elif vlen == 2:
-                    v = last + struct.unpack_from('<b', body, pos)[0]; pos += 1
+                    v = (last + struct.unpack_from('<b', body, pos)[0]) & 0xFFFFFFFF
+                    pos += 1
                 elif vlen == 3:
-                    v = last + struct.unpack_from('<h', body, pos)[0]; pos += 2
+                    v = (last + struct.unpack_from('<h', body, pos)[0]) & 0xFFFFFFFF
+                    pos += 2
                 elif vlen == 4:
                     a, b = body[pos], body[pos + 1]
                     c = struct.unpack_from('<b', body, pos + 2)[0]
-                    v = last + ((c << 16) | (b << 8) | a); pos += 3
+                    diff = (c << 16) | (b << 8) | a
+                    v = (last + diff) & 0xFFFFFFFF
+                    pos += 3
                 elif vlen == 5:
-                    v = last + struct.unpack_from('<i', body, pos)[0]; pos += 4
+                    v = struct.unpack_from('<I', body, pos)[0]
+                    pos += 4
                 else:
                     raise ValueError(f'unsupported vlen={vlen}')
                 last = v
                 counts.append(v)
+            if vlen == 4:
+                pos += 1  # padding byte after vlen==4 block
     return ts, a0, a1, a2, counts
 
 
@@ -95,10 +108,10 @@ async def read_and_validate(rc, logger, tag):
     match = (len(lcounts) == len(spec.counts) and lcounts == list(spec.counts))
     cprint(f'[{tag}] n_ch={len(spec.counts)} dur={spec.duration.total_seconds():.0f}s '
            f'sum={int(sum(spec.counts))} a0={spec.a0:.3f} a1={spec.a1:.4f} a2={spec.a2:.3e} '
-           f'| local_decode_matches_cdump={match} (local n={len(lcounts)})')
+           f'| local_decode_matches_lib={match} (local n={len(lcounts)})')
     logger.log('spectrum', tag=tag, fmt_version=fmt, n_channels=len(spec.counts),
                duration_s=spec.duration.total_seconds(), a0=spec.a0, a1=spec.a1, a2=spec.a2,
-               counts_sum=int(sum(spec.counts)), local_decode_matches_cdump=match,
+               counts_sum=int(sum(spec.counts)), local_decode_matches_lib=match,
                raw=raw.hex(), counts=list(spec.counts))
     return spec
 
