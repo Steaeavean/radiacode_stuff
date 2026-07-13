@@ -57,20 +57,20 @@ def test_alarm_limits_cr_units_cpm():
 
 def test_write_encode_dr_nsv_h_to_ur_h():
     """nSv/h -> µR/h for device register: divide by 10 (100 Sv/R fixed)."""
-    assert 350 // 10 == 35   # L1: 350 nSv/h -> 35 µR/h
-    assert 600 // 10 == 60   # L2: 600 nSv/h -> 60 µR/h
+    assert 350 // 10 == 35  # L1: 350 nSv/h -> 35 µR/h
+    assert 600 // 10 == 60  # L2: 600 nSv/h -> 60 µR/h
 
 
 def test_write_encode_ds_nsv_to_ur():
     """nSv -> µR for device register: divide by 10."""
-    assert 250000 // 10 == 25000   # L1: 250000 nSv -> 25000 µR
-    assert 300000 // 10 == 30000   # L2: 300000 nSv -> 30000 µR
+    assert 250000 // 10 == 25000  # L1: 250000 nSv -> 25000 µR
+    assert 300000 // 10 == 30000  # L2: 300000 nSv -> 30000 µR
 
 
 def test_write_encode_cr_cps_to_cp10s():
     """cps -> cp/10s for device register: multiply by 10."""
-    assert 30 * 10 == 300   # L1: 30 cps -> 300 cp/10s
-    assert 60 * 10 == 600   # L2: 60 cps -> 600 cp/10s
+    assert 30 * 10 == 300  # L1: 30 cps -> 300 cp/10s
+    assert 60 * 10 == 600  # L2: 60 cps -> 600 cp/10s
 
 
 def test_write_encode_cr_cpm_to_cp10s():
@@ -116,11 +116,11 @@ def test_write_encode_batch_payload_layout():
     payload = struct.pack(fmt, n, *ids, *vals)
     assert len(payload) == 4 * (1 + n + n)  # 20 bytes for n=2
     unpacked = struct.unpack(fmt, payload)
-    assert unpacked[0] == 2                      # num
+    assert unpacked[0] == 2  # num
     assert unpacked[1] == int(VSFR.DR_LEV1_uR_h)  # id0 = 0x8000
     assert unpacked[2] == int(VSFR.DR_LEV2_uR_h)  # id1 = 0x8001
-    assert unpacked[3] == 36                     # val0
-    assert unpacked[4] == 61                     # val1
+    assert unpacked[3] == 36  # val0
+    assert unpacked[4] == 61  # val1
 
 
 def test_write_encode_valid_flags_gate():
@@ -135,8 +135,8 @@ def test_write_encode_inverse_round_trip():
     # RC-101 decode: raw=35 µR/h, decoded as 350 nSv/h in Atom internal units.
     # Inverse: 350 nSv/h -> 350//10 = 35 µR/h register value.
     raw_ur_h = 35
-    atom_nsv_h = raw_ur_h * 10      # decode (read path)
-    reg_value = atom_nsv_h // 10    # encode (write path)
+    atom_nsv_h = raw_ur_h * 10  # decode (read path)
+    reg_value = atom_nsv_h // 10  # encode (write path)
     assert reg_value == raw_ur_h
 
     raw_ur = 25000
